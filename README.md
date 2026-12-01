@@ -22,7 +22,9 @@ the verified foundation, not full PyTorch parity.
   element-wise add over a D3D12/DirectML compiled operator.
 - Safe safetensors metadata parsing and bounded real tensor reads, including
   BF16 and indexed sharded checkpoint placement into bounded CPU tensors.
-- ONNX Runtime DirectML model loading in an isolated native .NET process.
+- ONNX Runtime CPU graph execution with bounded input/output RAM and owned
+  `Tensor` results. Native ONNX operations run in an isolated .NET 11 CLI
+  process so a native provider fault cannot terminate the PowerShell host.
 - Binary PowerShell module with device, tensor, checkpoint, ONNX, backward,
   optimizer, and health cmdlets.
 - Explicit managed-host residency and safe CPU host-copy transfer; accelerator
@@ -52,6 +54,10 @@ Requirements:
 - .NET 11 SDK
 - Visual Studio 2022 C++ build tools
 - CMake 3.20+
+
+The public libraries multi-target .NET 10 and .NET 11. The PowerShell binary
+module targets .NET 10 to match PowerShell 7.6, while `PowerTorch.Cli` remains a
+.NET 11 isolated process.
 
 ```powershell
 pwsh -NoProfile -File .\scripts\Build-PowerTorch.ps1 -Configuration Release
@@ -87,13 +93,35 @@ $result = Invoke-PowerTorchOperation `
 Get-PowerTorchTensor -Tensor $result
 ```
 
+Load a safetensors entry directly into managed CPU storage:
+
+```powershell
+$weight = Read-PowerTorchCheckpointTensor `
+    -Path .\weights\model.safetensors `
+    -TensorName encoder.layer_norm.weight `
+    -MaximumBytes 100000000
+```
+
+Execute a converted ONNX graph on CPU. Inputs and outputs remain PowerTorch
+`Tensor` objects; the default aggregate limit is 1 GB for each direction:
+
+```powershell
+$image = New-PowerTorchTensor -Float32 $pixels -Shape 1, 3, 640, 640
+$outputs = Invoke-PowerTorchOnnx `
+    -Path .\weights\detector.onnx `
+    -Input @{ images = $image } `
+    -MaximumInputBytes 100000000 `
+    -MaximumOutputBytes 100000000
+$outputs['output']
+```
+
 ## Runtime boundary
 
 PowerTorch does not link to Python, start Python, or require a Python virtual
-environment. ONNX Runtime DirectML is hosted through a native .NET CLI
-process because in-process ONNX initialization can terminate the PowerShell
-host on some Windows runtime combinations. CPU tensor/autograd/optimizer
-operations remain in-process.
+environment. ONNX Runtime CPU and DirectML operations are hosted through a
+native .NET CLI process because in-process ONNX initialization can terminate
+the PowerShell host on some Windows runtime combinations. CPU
+tensor/autograd/optimizer operations remain in-process.
 
 Device transfer and tensor residency are intentionally not exposed yet:
 `Tensor` currently owns bounded managed CPU bytes, while the DirectML bridge
@@ -102,7 +130,10 @@ or safe transfer lifecycle. A partial transfer command would therefore claim
 residency that the runtime cannot guarantee.
 
 PyTorch may be used only as an isolated development parity oracle. It is not a
-PowerTorch runtime dependency.
+PowerTorch runtime dependency. `Invoke-PowerTorchOnnx` and
+`Get-PowerTorchOnnx` are CPU/DirectML CLI-backed. CPU execution is the stable
+PowerShell path; DirectML ONNX metadata inspection uses the same isolated
+process boundary.
 
 ## Public status and scope
 
@@ -119,6 +150,9 @@ explicitly:
 See [compatibility-gaps.md](docs/compatibility-gaps.md) for the source-derived
 roadmap and [compatibility.json](docs/compatibility.json) for the machine-readable
 matrix.
+
+For screenshot, image, video, recording, and Yumlog/dlm_apim integration, see
+[omniparser-media-semantics.md](docs/omniparser-media-semantics.md).
 
 ## Repository layout
 

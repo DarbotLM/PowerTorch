@@ -26,6 +26,8 @@
     <ProjectReference Include="..\..\src\PowerTorch.Serialization\PowerTorch.Serialization.csproj" />
     <ProjectReference Include="..\..\src\PowerTorch.Autograd\PowerTorch.Autograd.csproj" />
     <ProjectReference Include="..\..\src\PowerTorch.Optim\PowerTorch.Optim.csproj" />
+    <ProjectReference Include="..\..\src\PowerTorch.Cli\PowerTorch.Cli.csproj"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\artifacts\native\$(Configuration)\PowerTorch.DirectML.Native.dll')">

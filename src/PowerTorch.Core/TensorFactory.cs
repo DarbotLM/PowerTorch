@@ -12,10 +12,50 @@ public static class TensorFactory
         return FromArray(values, descriptor);
     }
 
+    public static Tensor FromArray(bool[] values, IEnumerable<long>? shape = null)
+    {
+        var resolvedShape = shape?.ToArray() ?? [values.LongLength];
+        var descriptor = TensorDescriptors.Contiguous(DataType.Bool, resolvedShape);
+        ValidateCount(descriptor, values.LongLength);
+        return FromArray(values, descriptor);
+    }
+
+    public static Tensor FromArray(byte[] values, IEnumerable<long>? shape = null)
+    {
+        var resolvedShape = shape?.ToArray() ?? [values.LongLength];
+        var descriptor = TensorDescriptors.Contiguous(DataType.UInt8, resolvedShape);
+        ValidateCount(descriptor, values.LongLength);
+        return FromArray(values, descriptor);
+    }
+
+    public static Tensor FromArray(sbyte[] values, IEnumerable<long>? shape = null)
+    {
+        var resolvedShape = shape?.ToArray() ?? [values.LongLength];
+        var descriptor = TensorDescriptors.Contiguous(DataType.Int8, resolvedShape);
+        ValidateCount(descriptor, values.LongLength);
+        return FromArray(values, descriptor);
+    }
+
+    public static Tensor FromArray(short[] values, IEnumerable<long>? shape = null)
+    {
+        var resolvedShape = shape?.ToArray() ?? [values.LongLength];
+        var descriptor = TensorDescriptors.Contiguous(DataType.Int16, resolvedShape);
+        ValidateCount(descriptor, values.LongLength);
+        return FromArray(values, descriptor);
+    }
+
     public static Tensor FromArray(int[] values, IEnumerable<long>? shape = null)
     {
         var resolvedShape = shape?.ToArray() ?? [values.LongLength];
         var descriptor = TensorDescriptors.Contiguous(DataType.Int32, resolvedShape);
+        ValidateCount(descriptor, values.LongLength);
+        return FromArray(values, descriptor);
+    }
+
+    public static Tensor FromArray(Half[] values, IEnumerable<long>? shape = null)
+    {
+        var resolvedShape = shape?.ToArray() ?? [values.LongLength];
+        var descriptor = TensorDescriptors.Contiguous(DataType.Float16, resolvedShape);
         ValidateCount(descriptor, values.LongLength);
         return FromArray(values, descriptor);
     }

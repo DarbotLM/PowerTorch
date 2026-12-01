@@ -13,6 +13,10 @@ Describe 'PowerTorch binary module' {
         $info.PythonRuntimeRequired | Should -BeFalse
     }
 
+    It 'exports isolated ONNX execution through the .NET 10 PowerShell bridge' {
+        (Get-Command Invoke-PowerTorchOnnx).CommandType | Should -Be 'Cmdlet'
+    }
+
     It 'reports CPU and DirectML health' {
         $health = Test-PowerTorch -DirectML
         $health.Healthy | Should -BeTrue

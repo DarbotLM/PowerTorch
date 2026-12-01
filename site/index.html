@@ -136,7 +136,7 @@ DirectML  : NVIDIA T1000 8GB
         <article class="layer interop">
           <span>04</span>
           <h3>Interop</h3>
-          <p>Safe safetensors, ONNX Runtime DirectML, and safe TorchScript/archive readers.</p>
+          <p>Safe safetensors, isolated CPU/DirectML ONNX Runtime interop, and safe TorchScript/archive readers.</p>
         </article>
       </div>
       <div class="dataflow" aria-label="PowerTorch execution dataflow">
@@ -186,8 +186,9 @@ DirectML  : NVIDIA T1000 8GB
         <article>
           <div class="cap-icon">O</div>
           <h3>ONNX interop</h3>
-          <p>DirectML ONNX Runtime metadata loading in an isolated native CLI host,
-             with PowerShell receiving structured JSON.</p>
+          <p>Bounded CPU ONNX graph execution with PowerTorch tensor inputs and
+             owned tensor outputs. DirectML metadata loading remains isolated in
+             a native CLI host.</p>
         </article>
       </div>
     </section>

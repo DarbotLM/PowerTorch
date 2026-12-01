@@ -87,6 +87,18 @@ public sealed class Tensor : IDisposable
         return clone;
     }
 
+    public byte[] CopyHostBytes()
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        if (!IsHostResident || !IsContiguous)
+        {
+            throw new PowerTorchException(
+                PowerTorchErrorCategory.Unsupported,
+                "Host byte copies require contiguous CPU storage.");
+        }
+        return _storage.Bytes.ToArray();
+    }
+
     public override string ToString() =>
         $"PowerTorch.Tensor(shape=[{string.Join(",", Shape)}], dtype={DataType}, device={Device})";
 
@@ -105,6 +117,15 @@ public sealed class Tensor : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed != 0, this);
             return _storage.Bytes;
+        }
+    }
+
+    internal Memory<byte> RawMemory
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            return _storage.Memory;
         }
     }
 }

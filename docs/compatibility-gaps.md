@@ -11,6 +11,9 @@ slices.
   `topk`, clamp, torchvision box conversion and NMS
 - Device/dtype: `cpu`, `cuda`, `float32`, `float16`, integer tokens
 - Model: TorchScript YOLO, Florence2 processor/model, inference mode, generation
+- Converted ONNX models can execute through `OnnxModel.Run` on CPU with bounded
+  aggregate input/output memory; preprocessing, tokenization, generation, and
+  model-specific post-processing are still required
 
 ## VibeVoice 7B production prerequisites
 
@@ -55,6 +58,10 @@ slices.
 - Reverse-mode sigmoid/sum/mean and arithmetic gradients
 - AdamW float32/float64 state and one optimizer step
 - DirectML ONNX metadata loading in an isolated native process
+- Bounded CPU ONNX inference from PowerTorch tensors with owned tensor outputs,
+  cancellation, and a direct PowerShell cmdlet
+- Direct safetensors tensor/state loading into final managed CPU storage without
+  an intermediate full-tensor byte array
 - PowerShell cmdlets for checkpoint tensors, the implemented CPU operations,
   variable graphs, backward, and AdamW on the same tensor runtime
 

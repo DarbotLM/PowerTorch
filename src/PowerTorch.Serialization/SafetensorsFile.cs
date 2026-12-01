@@ -146,6 +146,106 @@ public sealed class SafetensorsFile : IDisposable
         return bytes;
     }
 
+    public async ValueTask<Tensor> LoadTensorAsync(
+        string name,
+        long maximumBytes = 1_000_000_000,
+        CancellationToken cancellationToken = default)
+    {
+        SafeTensorDescriptor descriptor = GetTensor(name);
+        if (descriptor.ByteLength > maximumBytes || maximumBytes <= 0)
+        {
+            throw SerializationError(
+                $"Tensor '{name}' is {descriptor.ByteLength} bytes, exceeding the {maximumBytes}-byte limit.");
+        }
+
+        Tensor tensor = TensorFactory.Empty(descriptor.DataType, descriptor.Shape.ToArray());
+        try
+        {
+            await ReadTensorIntoAsync(
+                descriptor,
+                tensor.RawMemory,
+                cancellationToken);
+            return tensor;
+        }
+        catch
+        {
+            tensor.Dispose();
+            throw;
+        }
+    }
+
+    public async ValueTask<IReadOnlyDictionary<string, Tensor>> LoadStateAsync(
+        IEnumerable<string> names,
+        long maximumTotalBytes = 1_000_000_000,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        string[] requested = names.Distinct(StringComparer.Ordinal).ToArray();
+        long totalBytes = 0;
+        foreach (string name in requested)
+        {
+            totalBytes = checked(totalBytes + GetTensor(name).ByteLength);
+            if (totalBytes > maximumTotalBytes || maximumTotalBytes <= 0)
+            {
+                throw SerializationError(
+                    $"Requested state exceeds the {maximumTotalBytes}-byte aggregate limit.");
+            }
+        }
+
+        var state = new Dictionary<string, Tensor>(requested.Length, StringComparer.Ordinal);
+        try
+        {
+            foreach (string name in requested)
+            {
+                state.Add(
+                    name,
+                    await LoadTensorAsync(
+                        name,
+                        maximumTotalBytes,
+                        cancellationToken));
+            }
+            return state;
+        }
+        catch
+        {
+            foreach (Tensor tensor in state.Values)
+            {
+                tensor.Dispose();
+            }
+            throw;
+        }
+    }
+
+    private async ValueTask ReadTensorIntoAsync(
+        SafeTensorDescriptor descriptor,
+        Memory<byte> destination,
+        CancellationToken cancellationToken)
+    {
+        if (destination.Length != descriptor.ByteLength)
+        {
+            throw SerializationError(
+                $"Destination for '{descriptor.Name}' is {destination.Length} bytes; expected {descriptor.ByteLength}.");
+        }
+
+        int written = 0;
+        long fileOffset = checked(_dataStart + descriptor.StartOffset);
+        while (written < destination.Length)
+        {
+            int count = await RandomAccess.ReadAsync(
+                _stream.SafeFileHandle,
+                destination[written..],
+                fileOffset,
+                cancellationToken);
+            if (count == 0)
+            {
+                throw SerializationError(
+                    $"Tensor '{descriptor.Name}' ended after {written} of {destination.Length} bytes.");
+            }
+            written += count;
+            fileOffset = checked(fileOffset + count);
+        }
+    }
+
     public void Dispose()
     {
         _stream.Dispose();

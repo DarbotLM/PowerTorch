@@ -82,6 +82,39 @@ public sealed class TensorContractTests
                 [1.0f, 2.0f],
                 tensor.AsSpan<BFloat16>().ToArray().Select(value => (float)value).ToArray());
         }
+
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task SafetensorsLoadsDirectlyIntoBoundedCpuTensor()
+    {
+        string path = Path.Combine(
+            Path.GetTempPath(),
+            $"powertorch-direct-{Guid.NewGuid():N}.safetensors");
+        try
+        {
+            await WriteSafetensorsAsync(
+                path,
+                "weight",
+                "F32",
+                [2],
+                [0, 0, 128, 63, 0, 0, 0, 64]);
+            using var checkpoint = new SafetensorsFile(path);
+            using Tensor tensor = await checkpoint.LoadTensorAsync(
+                "weight",
+                maximumBytes: 8);
+
+            Assert.True(tensor.IsHostResident);
+            Assert.Equal([1.0f, 2.0f], tensor.AsSpan<float>().ToArray());
+            await Assert.ThrowsAsync<PowerTorchException>(
+                async () => await checkpoint.LoadTensorAsync(
+                    "weight",
+                    maximumBytes: 7));
+        }
         finally
         {
             File.Delete(path);

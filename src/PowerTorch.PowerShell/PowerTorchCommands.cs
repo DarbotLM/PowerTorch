@@ -1,7 +1,9 @@
 using System.Management.Automation;
+using System.Collections;
 using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
+using Microsoft.ML.OnnxRuntime;
 using PowerTorch.Core;
 using PowerTorch.Cpu;
 using PowerTorch.Autograd;
@@ -324,8 +326,12 @@ public sealed class ReadPowerTorchCheckpointTensorCommand : PSCmdlet
                     $"No float32 or bfloat16 tensor of at most {MaximumBytes} bytes exists in '{resolvedPath}'.");
         }
 
-        byte[] bytes = checkpoint.ReadTensorBytesAsync(descriptor.Name).AsTask().GetAwaiter().GetResult();
-        WriteObject(TensorFactory.FromRawBytes(descriptor.DataType, descriptor.Shape, bytes));
+        WriteObject(checkpoint.LoadTensorAsync(
+                descriptor.Name,
+                MaximumBytes)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult());
     }
 }
 
@@ -408,7 +414,7 @@ public sealed class GetPowerTorchOnnxCommand : PSCmdlet
         }
     }
 
-    private static string? ResolvePowerTorchCli()
+    internal static string? ResolvePowerTorchCli()
     {
         string moduleDirectory = System.IO.Path.GetDirectoryName(
             Assembly.GetExecutingAssembly().Location) ?? string.Empty;
@@ -421,6 +427,213 @@ public sealed class GetPowerTorchOnnxCommand : PSCmdlet
         return configured is not null && File.Exists(configured) ? configured : null;
     }
 }
+
+[Cmdlet(VerbsLifecycle.Invoke, "PowerTorchOnnx")]
+[OutputType(typeof(IReadOnlyDictionary<string, Tensor>))]
+public sealed class InvokePowerTorchOnnxCommand : PSCmdlet
+{
+    private static readonly JsonSerializerOptions JsonOptions =
+        new(JsonSerializerDefaults.Web);
+
+    [Parameter(Mandatory = true, Position = 0)]
+    [ValidateNotNullOrEmpty]
+    public string Path { get; set; } = string.Empty;
+
+    [Parameter(Mandatory = true, Position = 1)]
+    [ValidateNotNull]
+    public IDictionary Input { get; set; } = null!;
+
+    [Parameter]
+    [ValidateNotNull]
+    public string[] OutputName { get; set; } = [];
+
+    [Parameter]
+    [ValidateRange(1, 2_147_483_647)]
+    public long MaximumInputBytes { get; set; } = 1_000_000_000;
+
+    [Parameter]
+    [ValidateRange(1, 2_147_483_647)]
+    public long MaximumOutputBytes { get; set; } = 1_000_000_000;
+
+    [Parameter]
+    [ValidateRange(1, 3600)]
+    public int TimeoutSeconds { get; set; } = 600;
+
+    protected override void ProcessRecord()
+    {
+        string resolvedPath = GetUnresolvedProviderPathFromPSPath(Path);
+        var inputs = new Dictionary<string, Tensor>(
+            Input.Count,
+            StringComparer.Ordinal);
+        foreach (DictionaryEntry entry in Input)
+        {
+            string? name = entry.Key as string;
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                ThrowTerminatingError(new ErrorRecord(
+                    new ArgumentException("Every ONNX input must have a non-empty string name."),
+                    "PowerTorch.OnnxInputNameInvalid",
+                    ErrorCategory.InvalidArgument,
+                    entry.Key));
+                return;
+            }
+            Tensor? tensor = entry.Value switch
+            {
+                Tensor direct => direct,
+                PSObject wrapped when wrapped.BaseObject is Tensor unwrapped => unwrapped,
+                _ => null,
+            };
+            if (tensor is null)
+            {
+                ThrowTerminatingError(new ErrorRecord(
+                    new ArgumentException(
+                        $"ONNX input '{name}' must be a PowerTorch.Tensor, not {entry.Value?.GetType().Name ?? "null"}."),
+                    "PowerTorch.OnnxInputTypeInvalid",
+                    ErrorCategory.InvalidType,
+                    entry.Value));
+                return;
+            }
+            inputs.Add(name, tensor);
+        }
+
+        try
+        {
+            string? cliPath = GetPowerTorchOnnxCommand.ResolvePowerTorchCli();
+            if (cliPath is null)
+            {
+                throw new FileNotFoundException(
+                    "PowerTorch.Cli.exe was not found in the module package.");
+            }
+
+            long aggregateInputBytes = 0;
+            foreach (Tensor tensor in inputs.Values)
+            {
+                aggregateInputBytes = checked(
+                    aggregateInputBytes + tensor.Descriptor.ByteLength);
+            }
+            if (aggregateInputBytes > MaximumInputBytes)
+            {
+                throw new PowerTorchException(
+                    PowerTorchErrorCategory.Allocation,
+                    $"ONNX inputs exceed the {MaximumInputBytes}-byte limit.");
+            }
+
+            var request = new PowerTorchOnnxRunRequest(
+                inputs.Select(pair => new PowerTorchOnnxTransportTensor(
+                    pair.Key,
+                    pair.Value.DataType.ToString(),
+                    pair.Value.Shape.ToArray(),
+                    Convert.ToBase64String(pair.Value.CopyHostBytes()))).ToArray(),
+                OutputName.Length == 0 ? null : OutputName,
+                MaximumInputBytes,
+                MaximumOutputBytes);
+            string json = JsonSerializer.Serialize(
+                request,
+                JsonOptions);
+
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = cliPath,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            startInfo.ArgumentList.Add("onnx-run");
+            startInfo.ArgumentList.Add(resolvedPath);
+            startInfo.ArgumentList.Add("--cpu");
+            using var process = Process.Start(startInfo) ??
+                throw new InvalidOperationException("PowerTorch.Cli process did not start.");
+            Task<string> standardOutput = process.StandardOutput.ReadToEndAsync();
+            Task<string> standardError = process.StandardError.ReadToEndAsync();
+            process.StandardInput.Write(json);
+            process.StandardInput.Close();
+            if (!process.WaitForExit(
+                    checked(TimeoutSeconds * 1000)))
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit();
+                throw new TimeoutException(
+                    $"PowerTorch.Cli did not finish within {TimeoutSeconds} seconds.");
+            }
+            string stdout = standardOutput.GetAwaiter().GetResult();
+            string stderr = standardError.GetAwaiter().GetResult();
+            if (process.ExitCode != 0)
+            {
+                throw new InvalidOperationException(
+                    $"PowerTorch.Cli exited {process.ExitCode}: {stderr.Trim()}");
+            }
+
+            PowerTorchOnnxRunResponse response =
+                JsonSerializer.Deserialize<PowerTorchOnnxRunResponse>(
+                    stdout,
+                    JsonOptions) ??
+                throw new InvalidDataException("PowerTorch.Cli returned no ONNX output.");
+            var outputs = new Dictionary<string, Tensor>(
+                response.Outputs.Count,
+                StringComparer.Ordinal);
+            try
+            {
+                foreach (PowerTorchOnnxTransportTensor output in response.Outputs)
+                {
+                    if (!Enum.TryParse<DataType>(output.DataType, out DataType dataType))
+                    {
+                        throw new InvalidDataException(
+                            $"PowerTorch.Cli returned invalid dtype '{output.DataType}'.");
+                    }
+                    outputs.Add(
+                        output.Name,
+                        TensorFactory.FromRawBytes(
+                            dataType,
+                            output.Shape,
+                            Convert.FromBase64String(output.DataBase64)));
+                }
+                WriteObject(outputs, enumerateCollection: false);
+            }
+            catch
+            {
+                foreach (Tensor tensor in outputs.Values)
+                {
+                    tensor.Dispose();
+                }
+                throw;
+            }
+        }
+        catch (Exception exception) when (
+            exception is PowerTorchException
+                or IOException
+                or UnauthorizedAccessException
+                or ArgumentException
+                or InvalidOperationException
+                or TimeoutException
+                or OverflowException
+                or JsonException
+                or FormatException)
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                exception,
+                "PowerTorch.OnnxRunFailed",
+                ErrorCategory.InvalidOperation,
+                resolvedPath));
+        }
+    }
+}
+
+internal sealed record PowerTorchOnnxRunRequest(
+    IReadOnlyList<PowerTorchOnnxTransportTensor> Inputs,
+    IReadOnlyList<string>? OutputNames,
+    long MaximumInputBytes,
+    long MaximumOutputBytes);
+
+internal sealed record PowerTorchOnnxRunResponse(
+    IReadOnlyList<PowerTorchOnnxTransportTensor> Outputs);
+
+internal sealed record PowerTorchOnnxTransportTensor(
+    string Name,
+    string DataType,
+    long[] Shape,
+    string DataBase64);
 
 [Cmdlet(VerbsLifecycle.Invoke, "PowerTorchOperation")]
 [OutputType(typeof(Tensor))]

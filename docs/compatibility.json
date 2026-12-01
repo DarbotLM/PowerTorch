@@ -26,6 +26,11 @@
           "name": "BF16 checkpoint tensor storage",
           "status": "supported",
           "backends": ["cpu"]
+        },
+        {
+          "name": "bounded CPU ONNX graph execution with tensor inputs and outputs",
+          "status": "supported",
+          "backends": ["cpu"]
         }
       ]
     },
@@ -114,6 +119,11 @@
         },
         {
           "name": "indexed sharded safetensors CPU state load",
+          "status": "supported",
+          "backends": ["cpu"]
+        },
+        {
+          "name": "direct safetensors CPU tensor and state allocation",
           "status": "supported",
           "backends": ["cpu"]
         },

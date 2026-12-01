@@ -20,10 +20,17 @@ PowerTorch separates stable public contracts from execution backends.
    sharding and recovery.
 10. `PowerTorch.PowerShell`: binary cmdlets over the same managed APIs.
 
-ONNX Runtime DirectML is isolated in `PowerTorch.Cli` because loading its
-native compile API directly in the PowerShell process can terminate the host.
-PowerShell cmdlets invoke this native .NET process and exchange structured JSON;
-Python is not involved.
+ONNX Runtime CPU inference runs through `OnnxModel.Run`. Inputs are contiguous
+host-resident `Tensor` values and outputs are copied into independently owned
+host tensors. Aggregate input and output byte budgets are checked before the
+corresponding ONNX copy. Cancellation terminates the active ONNX run.
+
+ONNX Runtime CPU and DirectML initialization is isolated in `PowerTorch.Cli`.
+The public libraries and direct .NET 11 consumers call `OnnxModel.Run`; the
+PowerShell bridge marshals tensors to the .NET 11 child process over structured
+JSON and base64 bytes. This keeps a native provider failure outside the
+PowerShell host. `Invoke-PowerTorchOnnx` deliberately selects CPU. Python is not
+involved.
 
 ## Backend selection
 
@@ -46,10 +53,12 @@ must name its restrictions. An unsupported entry throws a categorized error.
 
 ## Initial vertical slices
 
-1. Safe model metadata and tensor loading from Florence safetensors.
+1. Safe bounded tensor loading from Florence safetensors directly into managed
+   CPU storage.
 2. DirectML device enumeration and synchronized upload/readback.
 3. CPU and DirectML tensor execution for the OmniParser post-processing
    operator subset.
-4. YOLO TorchScript or converted graph execution.
+4. Converted ONNX graph execution with bounded CPU RAM; YOLO/Florence model
+   preprocessing and post-processing still need their own native adapters.
 5. Florence generation, then LoRA + AdamW for one retained BitNet training
    step.

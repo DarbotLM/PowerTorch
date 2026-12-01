@@ -18,6 +18,7 @@
         'Invoke-PowerTorchOperation'
         'Read-PowerTorchCheckpointTensor'
         'Get-PowerTorchOnnx'
+        'Invoke-PowerTorchOnnx'
         'New-PowerTorchVariable'
         'Invoke-PowerTorchVariableOperation'
         'Invoke-PowerTorchBackward'
