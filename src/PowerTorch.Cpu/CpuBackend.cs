@@ -344,11 +344,7 @@ public sealed class CpuBackend : ITensorBackend
                         destination[index] = (BFloat16)values[index];
                     }
                 }),
-            DataType.Float32 => MatmulFloating(
-                left,
-                right,
-                tensor => tensor.AsSpan<float>().ToArray(),
-                (output, values) => values.CopyTo(output.AsSpan<float>())),
+            DataType.Float32 => MatmulFloat(left, right),
             DataType.Float64 => MatmulDouble(left, right),
             _ => throw new PowerTorchException(
                 PowerTorchErrorCategory.Unsupported,
@@ -1385,6 +1381,55 @@ public sealed class CpuBackend : ITensorBackend
             coordinates[dimension] = flatIndex % size;
             flatIndex /= size;
         }
+    }
+
+    private static Tensor MatmulFloat(Tensor left, Tensor right)
+    {
+        MatmulPlan plan = CreateMatmulPlan(left, right);
+        ReadOnlySpan<float> leftValues = left.AsSpan<float>();
+        ReadOnlySpan<float> rightValues = right.AsSpan<float>();
+        var output = TensorFactory.Empty(DataType.Float32, plan.OutputShape);
+        Span<float> destination = output.AsSpan<float>();
+        destination.Clear();
+        int rows = checked((int)plan.OutputRows);
+        int columns = checked((int)plan.OutputColumns);
+        int innerSize = checked((int)plan.Inner);
+        int vectorSize = System.Numerics.Vector<float>.Count;
+        long[] coordinates = new long[plan.OutputBatchShape.Length];
+
+        for (int batch = 0; batch < plan.BatchElements; batch++)
+        {
+            UnravelIndex(batch, plan.OutputBatchShape, coordinates);
+            int leftBatch = checked((int)(
+                BroadcastBatchOffset(coordinates, plan.LeftBatchShape) * plan.MatrixElementsLeft));
+            int rightBatch = checked((int)(
+                BroadcastBatchOffset(coordinates, plan.RightBatchShape) * plan.MatrixElementsRight));
+            for (int row = 0; row < rows; row++)
+            {
+                Span<float> resultRow = destination.Slice(
+                    checked((batch * rows + row) * columns), columns);
+                for (int inner = 0; inner < innerSize; inner++)
+                {
+                    float scalar = leftValues[leftBatch + row * innerSize + inner];
+                    ReadOnlySpan<float> rightRow = rightValues.Slice(
+                        rightBatch + inner * columns, columns);
+                    var multiplier = new System.Numerics.Vector<float>(scalar);
+                    int column = 0;
+                    // Visit contiguous output/weight rows instead of striding through each column.
+                    for (; column <= columns - vectorSize; column += vectorSize)
+                    {
+                        var current = new System.Numerics.Vector<float>(resultRow.Slice(column, vectorSize));
+                        var weight = new System.Numerics.Vector<float>(rightRow.Slice(column, vectorSize));
+                        (current + multiplier * weight).CopyTo(resultRow.Slice(column, vectorSize));
+                    }
+                    for (; column < columns; column++)
+                    {
+                        resultRow[column] += scalar * rightRow[column];
+                    }
+                }
+            }
+        }
+        return output;
     }
 
     private static Tensor MatmulFloating(
