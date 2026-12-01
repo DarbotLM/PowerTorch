@@ -195,6 +195,39 @@ public sealed class TensorContractTests
         Assert.Equal(4.0f / MathF.Sqrt(12.50001f), rmsNorm.AsSpan<float>()[1], precision: 5);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(17)]
+    [InlineData(33)]
+    public void CpuFloatMatmulPreservesBroadcastAndVectorTails(int columns)
+    {
+        var cpu = new CpuBackend();
+        using var left = TensorFactory.FromArray([1f, 2f, 3f, 4f, 5f, 6f], [2, 1, 3]);
+        float[] rightValues = Enumerable.Range(0, 3 * columns)
+            .Select(index => (float)(index % 7 - 3)).ToArray();
+        using var right = TensorFactory.FromArray(rightValues, [1, 3, columns]);
+        using var actual = cpu.Matmul(left, right);
+        Assert.Equal(new long[] { 2, 1, columns }, actual.Shape);
+        for (int batch = 0; batch < 2; batch++)
+        {
+            for (int column = 0; column < columns; column++)
+            {
+                float expected = 0;
+                for (int inner = 0; inner < 3; inner++)
+                {
+                    expected += (batch * 3 + inner + 1) * rightValues[inner * columns + column];
+                }
+                Assert.Equal(expected, actual.AsSpan<float>()[batch * columns + column]);
+            }
+        }
+        using var vector = TensorFactory.FromArray([1f, 2f, 3f]);
+        using var vectorResult = cpu.Matmul(vector, right);
+        Assert.Equal(new long[] { 1, columns }, vectorResult.Shape);
+        Assert.Equal(actual.AsSpan<float>().ToArray()[..columns], vectorResult.AsSpan<float>().ToArray());
+        using var dot = cpu.Matmul(vector, vector);
+        Assert.Equal(14f, dot.AsSpan<float>()[0]);
+    }
+
     [Fact]
     public void CpuEmbeddingAndDepthwiseCausalConvAreCorrect()
     {

@@ -1,15 +1,143 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using PowerTorch.Core;
 using PowerTorch.Serialization;
+using Google.Protobuf;
+using Onnx;
 
 namespace PowerTorch.Tests;
 
 public sealed class OnnxTests
 {
     private static readonly long[] Shape2By2 = [2L, 2L];
+
+    [Fact]
+    public async Task FlorenceConversionRejectsUnverifiedLegacyVisionArchitecture()
+    {
+        string directory = Directory.CreateTempSubdirectory("powertorch-legacy-vision-").FullName;
+        string source = Path.Combine(directory, "source.onnx");
+        string output = Path.Combine(directory, "converted.onnx");
+        try
+        {
+            var model = new ModelProto { Graph = new GraphProto() };
+            model.Graph.Input.Add(new ValueInfoProto { Name = "pixel_values" });
+            model.Graph.Initializer.Add(new TensorProto { Name = "vision_tower.convs.0.proj.weight" });
+            await File.WriteAllBytesAsync(source, model.ToByteArray());
+
+            var error = await Assert.ThrowsAsync<InvalidDataException>(async () =>
+                await Florence31OnnxConverter.ConvertAsync(source, Path.Combine(directory, "unused.safetensors"), output));
+
+            Assert.Contains("not numerically equivalent", error.Message);
+            Assert.False(File.Exists(output));
+        }
+        finally
+        {
+            File.Delete(source);
+            File.Delete(output);
+            Directory.Delete(directory);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 2, "vision")]
+    [InlineData(false, 3, "vision")]
+    [InlineData(true, 2, "vision")]
+    [InlineData(false, 2, "encoder")]
+    [InlineData(false, 2, "embedding")]
+    public async Task FlorenceConversionUsesProvenanceAndTransposesLinearWeights(bool projection, int columns, string scope)
+    {
+        string directory = Directory.CreateTempSubdirectory("powertorch-florence-").FullName;
+        string source = Path.Combine(directory, "source.onnx");
+        string checkpoint = Path.Combine(directory, "model.safetensors");
+        string provenance = Path.Combine(directory, "provenance.json");
+        string output = Path.Combine(directory, "converted.onnx");
+        try
+        {
+            string original = projection
+                ? "image_projection"
+                : "vision_tower.blocks.0.0.spatial_block.window_attn.fn.qkv.weight";
+            string target = projection
+                ? "model.multi_modal_projector.image_projection.weight"
+                : "model.vision_tower.blocks.0.0.spatial_block.window_attn.qkv.weight";
+            if (scope != "vision")
+            {
+                original = scope == "embedding" ? "weight" : "layers.0.self_attn.q_proj.weight";
+                target = scope == "embedding"
+                    ? "model.language_model.shared.weight"
+                    : "model.language_model.encoder." + original;
+            }
+            float[] values = Enumerable.Range(1, 2 * columns).Select(value => (float)value).ToArray();
+            byte[] data = MemoryMarshal.AsBytes(values.AsSpan()).ToArray();
+            byte[] header = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object>
+            {
+                [target] = new { dtype = "F32", shape = new[] { 2, columns }, data_offsets = new[] { 0, data.Length } },
+            });
+            byte[] length = new byte[8];
+            BinaryPrimitives.WriteUInt64LittleEndian(length, (ulong)header.Length);
+            await File.WriteAllBytesAsync(checkpoint, [.. length, .. header, .. data]);
+            await File.WriteAllTextAsync(provenance, JsonSerializer.Serialize(new
+            {
+                tensor_manifest = scope == "vision"
+                    ? new Dictionary<string, object> { [target] = new { from = original } }
+                    : new Dictionary<string, object>(),
+            }));
+            var initializer = new TensorProto
+            {
+                Name = projection || scope == "embedding" ? original : "onnx::MatMul_123",
+                DataType = 1,
+                RawData = ByteString.CopyFrom(new byte[data.Length]),
+            };
+            initializer.Dims.Add(scope == "embedding" ? [2, columns] : [columns, 2]);
+            var node = new NodeProto
+            {
+                Name = projection ? "/MatMul" : "/blocks.0/blocks.0.0/spatial_block/window_attn/fn/qkv/MatMul",
+                OpType = "MatMul",
+            };
+            if (scope == "encoder")
+            {
+                node.Name = "/layers.0/self_attn/q_proj/MatMul";
+            }
+            if (scope == "embedding")
+            {
+                node.Name = "/Gather";
+                node.OpType = "Gather";
+                node.Input.Add([initializer.Name, "input_ids"]);
+            }
+            else
+            {
+                node.Input.Add(["input", initializer.Name]);
+            }
+            var model = new ModelProto { Graph = new GraphProto() };
+            if (scope != "vision")
+            {
+                model.Graph.Input.Add(new ValueInfoProto { Name = scope == "embedding" ? "input_ids" : "inputs_embeds" });
+            }
+            model.Graph.Initializer.Add(initializer);
+            model.Graph.Node.Add(node);
+            await File.WriteAllBytesAsync(source, model.ToByteArray());
+
+            var result = await Florence31OnnxConverter.ConvertAsync(source, checkpoint, output, provenance);
+
+            Assert.Equal(1, result.ReplacedInitializers);
+            ModelProto converted = ModelProto.Parser.ParseFrom(await File.ReadAllBytesAsync(output));
+            float[] actual = MemoryMarshal.Cast<byte, float>(converted.Graph.Initializer[0].RawData.Span).ToArray();
+            float[] expected = scope == "embedding"
+                ? values
+                : Enumerable.Range(0, columns).SelectMany(column => new[] { values[column], values[columns + column] }).ToArray();
+            Assert.Equal(expected, actual);
+        }
+        finally
+        {
+            foreach (string path in new[] { source, checkpoint, provenance, output, output + ".writing" })
+            {
+                File.Delete(path);
+            }
+            Directory.Delete(directory);
+        }
+    }
 
     [Fact]
     public void CpuOnnxRunReturnsOwnedHostTensor()

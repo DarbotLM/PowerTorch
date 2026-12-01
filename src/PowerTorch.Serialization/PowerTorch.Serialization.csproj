@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
+    <PackageReference Include="Lokad.Onnx" Version="0.6.0" />
   </ItemGroup>
 
   <PropertyGroup>
