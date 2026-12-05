@@ -646,6 +646,7 @@ public sealed class InvokePowerTorchOperationCommand : PSCmdlet
         "Subtract",
         "Divide",
         "Sigmoid",
+        "Gelu",
         "Sum",
         "Mean",
         "Reshape",
@@ -658,6 +659,7 @@ public sealed class InvokePowerTorchOperationCommand : PSCmdlet
         "RmsNorm",
         "Embedding",
         "Conv1D",
+        "ConvTranspose1D",
         "Rotary",
         "CausalAttention",
         "Concat",
@@ -723,6 +725,10 @@ public sealed class InvokePowerTorchOperationCommand : PSCmdlet
     [Parameter]
     [ValidateRange(0, int.MaxValue)]
     public int Padding { get; set; }
+
+    [Parameter]
+    [ValidateRange(0, int.MaxValue)]
+    public int OutputPadding { get; set; }
 
     [Parameter]
     [ValidateRange(1, int.MaxValue)]
@@ -806,6 +812,7 @@ public sealed class InvokePowerTorchOperationCommand : PSCmdlet
             "Subtract" => runtime.Subtract(RequireLeft(), RequireRight()),
             "Divide" => runtime.Divide(RequireLeft(), RequireRight()),
             "Sigmoid" => runtime.Sigmoid(RequireLeft()),
+            "Gelu" => runtime.Gelu(RequireLeft()),
             "Sum" => runtime.Sum(RequireLeft()),
             "Mean" => runtime.Mean(RequireLeft()),
             "Reshape" => runtime.Reshape(RequireLeft(), RequireShape()),
@@ -837,6 +844,15 @@ public sealed class InvokePowerTorchOperationCommand : PSCmdlet
                 Dilation,
                 Groups,
                 Causal.IsPresent),
+            "ConvTranspose1D" => runtime.ConvTranspose1D(
+                RequireLeft(),
+                RequireRight(),
+                Bias,
+                Stride,
+                Padding,
+                OutputPadding,
+                Dilation,
+                Groups),
             "Rotary" => runtime.Rotary(
                 RequireLeft(),
                 RequirePositions(),

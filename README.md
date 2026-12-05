@@ -15,8 +15,9 @@ the verified foundation, not full PyTorch parity.
 - .NET 11 managed tensor/storage and shape/stride contracts.
 - CPU float/bfloat16 tensor arithmetic plus reshape, permute/transpose, slice,
   batched matmul, softmax, layer/RMS norm, embedding, grouped/causal Conv1D,
-  rotary embeddings, causal grouped-query attention, concatenation/KV-cache
-  append, arg-max, normal initialization, and sin/cos.
+  transposed Conv1D, rotary embeddings, causal grouped-query attention,
+  concatenation/KV-cache append, arg-max, normal initialization, GELU, and
+  sin/cos.
 - Reverse-mode autograd and one-step AdamW for float32/float64.
 - Native C++/DirectML device creation, synchronization, and float32
   element-wise add over a D3D12/DirectML compiled operator.

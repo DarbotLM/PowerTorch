@@ -28,66 +28,79 @@ public sealed class SafetensorsFile : IDisposable
             bufferSize: 64 * 1024,
             useAsync: true);
 
-        Span<byte> lengthBytes = stackalloc byte[sizeof(ulong)];
-        if (_stream.Read(lengthBytes) != lengthBytes.Length)
-        {
-            throw SerializationError("The file is too short to contain a safetensors header length.");
-        }
-
-        ulong rawHeaderLength = BinaryPrimitives.ReadUInt64LittleEndian(lengthBytes);
-        if (rawHeaderLength == 0 || rawHeaderLength > (ulong)MaximumHeaderLength)
-        {
-            throw SerializationError(
-                $"Safetensors header length {rawHeaderLength} is outside the allowed range 1..{MaximumHeaderLength}.");
-        }
-        if (checked((long)rawHeaderLength) > _stream.Length - sizeof(ulong))
-        {
-            throw SerializationError("Safetensors header length exceeds the file length.");
-        }
-
-        int headerLength = checked((int)rawHeaderLength);
-        var headerBytes = new byte[headerLength];
-        if (_stream.Read(headerBytes, 0, headerBytes.Length) != headerBytes.Length)
-        {
-            throw SerializationError("The safetensors header was truncated.");
-        }
-        _dataStart = sizeof(ulong) + headerLength;
-        var availableDataBytes = _stream.Length - _dataStart;
-
+        bool initialized = false;
         try
         {
-            using var document = JsonDocument.Parse(headerBytes);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            Span<byte> lengthBytes = stackalloc byte[sizeof(ulong)];
+            if (_stream.Read(lengthBytes) != lengthBytes.Length)
             {
-                throw SerializationError("The safetensors header root must be a JSON object.");
+                throw SerializationError("The file is too short to contain a safetensors header length.");
             }
 
-            string? metadata = null;
-            var tensors = new Dictionary<string, SafeTensorDescriptor>(StringComparer.Ordinal);
-            foreach (var property in document.RootElement.EnumerateObject())
+            ulong rawHeaderLength = BinaryPrimitives.ReadUInt64LittleEndian(lengthBytes);
+            if (rawHeaderLength == 0 || rawHeaderLength > (ulong)MaximumHeaderLength)
             {
-                if (property.NameEquals("__metadata__"))
+                throw SerializationError(
+                    $"Safetensors header length {rawHeaderLength} is outside the allowed range 1..{MaximumHeaderLength}.");
+            }
+            if (checked((long)rawHeaderLength) > _stream.Length - sizeof(ulong))
+            {
+                throw SerializationError("Safetensors header length exceeds the file length.");
+            }
+
+            int headerLength = checked((int)rawHeaderLength);
+            var headerBytes = new byte[headerLength];
+            if (_stream.Read(headerBytes, 0, headerBytes.Length) != headerBytes.Length)
+            {
+                throw SerializationError("The safetensors header was truncated.");
+            }
+            _dataStart = sizeof(ulong) + headerLength;
+            var availableDataBytes = _stream.Length - _dataStart;
+
+            try
+            {
+                using var document = JsonDocument.Parse(headerBytes);
+                if (document.RootElement.ValueKind != JsonValueKind.Object)
                 {
-                    metadata = property.Value.GetRawText();
-                    continue;
+                    throw SerializationError("The safetensors header root must be a JSON object.");
                 }
 
-                tensors.Add(
-                    property.Name,
-                    ParseTensor(property.Name, property.Value, availableDataBytes));
+                string? metadata = null;
+                var tensors = new Dictionary<string, SafeTensorDescriptor>(StringComparer.Ordinal);
+                foreach (var property in document.RootElement.EnumerateObject())
+                {
+                    if (property.NameEquals("__metadata__"))
+                    {
+                        metadata = property.Value.GetRawText();
+                        continue;
+                    }
+
+                    tensors.Add(
+                        property.Name,
+                        ParseTensor(property.Name, property.Value, availableDataBytes));
+                }
+
+                ValidateNoOverlaps(tensors.Values);
+                _tensors = tensors;
+                MetadataJson = metadata;
+            }
+            catch (PowerTorchException)
+            {
+                throw;
+            }
+            catch (JsonException exception)
+            {
+                throw SerializationError("The safetensors header is not valid JSON.", exception);
             }
 
-            ValidateNoOverlaps(tensors.Values);
-            _tensors = tensors;
-            MetadataJson = metadata;
+            initialized = true;
         }
-        catch (PowerTorchException)
+        finally
         {
-            throw;
-        }
-        catch (JsonException exception)
-        {
-            throw SerializationError("The safetensors header is not valid JSON.", exception);
+            if (!initialized)
+            {
+                _stream.Dispose();
+            }
         }
     }
 

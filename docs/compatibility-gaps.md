@@ -23,7 +23,8 @@ slices.
 - Core CPU math: batched matmul, stable softmax, layer norm, and RMS norm use
   the correctness-first implementation
 - BF16/FP32 model primitives: embedding lookup, grouped/depthwise causal Conv1D,
-  rotary embeddings, and causal multi-head attention with GQA are supported
+  transposed Conv1D, GELU, rotary embeddings, and causal multi-head attention
+  with GQA are supported
 - Indexed sharded safetensors: relative shard paths are confined to the index
   directory, each shard is validated, and selected tensors are placed into
   bounded CPU storage
@@ -48,8 +49,8 @@ slices.
 - Native safetensors metadata and BF16/float tensor reads
 - CPU BF16/float32/float64 arithmetic, reductions, reshape, permute/transpose,
   slice, batched matmul, softmax, layer norm, and RMS norm
-- CPU BF16/float32 embedding, causal grouped/depthwise Conv1D, rotary embeddings,
-  and causal GQA attention
+- CPU BF16/float32 embedding, causal grouped/depthwise and transposed Conv1D,
+  GELU, rotary embeddings, and causal GQA attention
 - CPU concat/KV-cache append, arg-max, normal initialization, and sin/cos
 - Safe indexed sharded-safetensors state loading with per-tensor and aggregate
   byte limits

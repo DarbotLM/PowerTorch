@@ -179,8 +179,14 @@ public sealed class PowerTorchRuntime
         int padding = 0,
         int outputPadding = 0,
         int dilation = 1,
-        int groups = 1) =>
-        ResolveCompatible(input, weight).ConvTranspose1D(
+        int groups = 1)
+    {
+        ResolveCompatible(input, weight);
+        if (bias is not null)
+        {
+            ResolveOptionalParameters(input, bias);
+        }
+        return Resolve(input).ConvTranspose1D(
             input,
             weight,
             bias,
@@ -189,6 +195,7 @@ public sealed class PowerTorchRuntime
             outputPadding,
             dilation,
             groups);
+    }
 
     public Tensor KvCacheAppend(Tensor cache, Tensor update) =>
         ResolveCompatible(cache, update).KvCacheAppend(cache, update);

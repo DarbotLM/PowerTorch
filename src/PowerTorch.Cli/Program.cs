@@ -139,20 +139,39 @@ static int RunOnnx(string[] args)
 
 static (bool Cpu, int AdapterIndex) ParseBackendOptions(string[] args)
 {
-    bool cpu = args.Contains("--cpu", StringComparer.Ordinal);
+    bool cpu = false;
     int adapterIndex = 0;
-    int adapterOption = Array.FindIndex(args, value => value == "--adapter");
-    if (adapterOption >= 0)
+    bool adapterSpecified = false;
+    for (int index = 2; index < args.Length; index++)
     {
-        if (adapterOption + 1 >= args.Length ||
-            !int.TryParse(
-                args[adapterOption + 1],
-                System.Globalization.CultureInfo.InvariantCulture,
-                out adapterIndex) ||
-            adapterIndex < 0)
+        switch (args[index])
         {
-            throw new ArgumentException("--adapter requires a non-negative integer.");
+            case "--cpu" when !cpu:
+                cpu = true;
+                break;
+            case "--cpu":
+                throw new ArgumentException("--cpu cannot be specified more than once.");
+            case "--adapter" when !adapterSpecified:
+                if (index + 1 >= args.Length ||
+                    !int.TryParse(
+                        args[++index],
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out adapterIndex) ||
+                    adapterIndex < 0)
+                {
+                    throw new ArgumentException("--adapter requires a non-negative integer.");
+                }
+                adapterSpecified = true;
+                break;
+            case "--adapter":
+                throw new ArgumentException("--adapter cannot be specified more than once.");
+            default:
+                throw new ArgumentException($"Unknown option '{args[index]}'.");
         }
+    }
+    if (cpu && adapterSpecified)
+    {
+        throw new ArgumentException("--cpu and --adapter cannot be combined.");
     }
     return (cpu, adapterIndex);
 }
