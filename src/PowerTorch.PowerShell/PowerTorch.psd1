@@ -6,7 +6,7 @@
     CompanyName = 'DarbotLM'
     Copyright = '(c) DarbotLM'
     Description = 'Native PowerShell module for the PowerTorch tensor runtime.'
-    PowerShellVersion = '7.4'
+    PowerShellVersion = '7.7'
     CompatiblePSEditions = @('Core')
     CmdletsToExport = @(
         'Get-PowerTorchInfo'

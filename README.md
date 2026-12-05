@@ -50,14 +50,13 @@ run in public CI.
 Requirements:
 
 - Windows 11 x64
-- PowerShell 7.6+
+- PowerShell 7.7+
 - .NET 11 SDK
 - Visual Studio 2022 C++ build tools
 - CMake 3.20+
 
 The public libraries multi-target .NET 10 and .NET 11. The PowerShell binary
-module targets .NET 10 to match PowerShell 7.6, while `PowerTorch.Cli` remains a
-.NET 11 isolated process.
+module and `PowerTorch.Cli` target .NET 11 to match PowerShell 7.7.
 
 ```powershell
 pwsh -NoProfile -File .\scripts\Build-PowerTorch.ps1 -Configuration Release

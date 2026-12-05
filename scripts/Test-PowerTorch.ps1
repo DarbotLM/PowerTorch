@@ -1,3 +1,5 @@
+#Requires -Version 7.7
+
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')]

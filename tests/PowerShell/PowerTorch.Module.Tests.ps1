@@ -1,4 +1,4 @@
-#Requires -Version 7.4
+#Requires -Version 7.7
 
 BeforeAll {
     $projectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -13,7 +13,7 @@ Describe 'PowerTorch binary module' {
         $info.PythonRuntimeRequired | Should -BeFalse
     }
 
-    It 'exports isolated ONNX execution through the .NET 10 PowerShell bridge' {
+    It 'exports isolated ONNX execution through the .NET 11 PowerShell bridge' {
         (Get-Command Invoke-PowerTorchOnnx).CommandType | Should -Be 'Cmdlet'
     }
 
