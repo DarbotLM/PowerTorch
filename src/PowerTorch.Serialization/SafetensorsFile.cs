@@ -438,6 +438,21 @@ public sealed class ShardedSafetensorsCheckpoint : IDisposable
                     throw CheckpointError(
                         $"Checkpoint shard '{shardPath}' is missing or is a reparse point.");
                 }
+                for (DirectoryInfo? directory = shardInfo.Directory;
+                     directory is not null && !string.Equals(
+                         directory.FullName,
+                         root,
+                         OperatingSystem.IsWindows()
+                             ? StringComparison.OrdinalIgnoreCase
+                             : StringComparison.Ordinal);
+                     directory = directory.Parent)
+                {
+                    if ((directory.Attributes & FileAttributes.ReparsePoint) != 0)
+                    {
+                        throw CheckpointError(
+                            $"Checkpoint shard directory '{directory.FullName}' is a reparse point.");
+                    }
+                }
                 _shards.Add(shardPath, new SafetensorsFile(shardPath));
             }
 
