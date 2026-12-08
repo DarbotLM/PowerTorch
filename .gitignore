@@ -15,3 +15,8 @@ checkpoints/
 *.log
 site/compatibility.json
 site/status.json
+assets/models/**/*.onnx
+assets/models/**/*.safetensors
+assets/models/**/*.download
+assets/models/**/*.assembled
+assets/models/**/*.parts/

@@ -1,0 +1,90 @@
+{
+  "schema": "powertorch/models/v1",
+  "assets": [
+    {
+      "id": "rapidocr-ppocrv6",
+      "path": "assets/models/rapidocr/PP-OCRv6_det_small.onnx",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/det/PP-OCRv6_det_small.onnx",
+      "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+      "bytes": 9929594
+    },
+    {
+      "id": "rapidocr-ppocrv6",
+      "path": "assets/models/rapidocr/PP-OCRv6_rec_small.onnx",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx",
+      "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
+      "bytes": 21234383
+    },
+    {
+      "id": "rapidocr-ppocrv6",
+      "path": "assets/models/rapidocr/ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv4/cls/ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+      "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c",
+      "bytes": 585532
+    },
+    {
+      "id": "florence2-base-ft-q4",
+      "path": "artifacts/models/florence2-base-ft-q4/vision_encoder_q4.onnx",
+      "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/vision_encoder_q4.onnx",
+      "sha256": "8F211DFC176996D14E24D551F8E02530DE781DD8B30D9E7D35B69B7C2D0340CE",
+      "bytes": 81236858
+    },
+    {
+      "id": "florence2-base-ft-q4",
+      "path": "artifacts/models/florence2-base-ft-q4/encoder_model_q4.onnx",
+      "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/encoder_model_q4.onnx",
+      "sha256": "34B17BCF191DACB79BD482B94BAD5CF1BA39BC770F6A4C9AE26F28B89C235E4B",
+      "bytes": 30058778
+    },
+    {
+      "id": "florence2-base-ft-q4",
+      "path": "artifacts/models/florence2-base-ft-q4/decoder_model_q4.onnx",
+      "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/decoder_model_q4.onnx",
+      "sha256": "8ADD32904FF32AFBB4E6B11653886693FEBAD3E0E700AF4732611B9DD74D776B",
+      "bytes": 64042182
+    },
+
+    {
+      "id": "florence2-base-ft-q4",
+      "path": "artifacts/models/florence2-base-ft-q4/embed_tokens_q4.onnx",
+      "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/embed_tokens_q4.onnx",
+      "sha256": "F972F338Dedea6b67e10e87aacc0dfd4e247f1e18c60d3911af9e6b9edb68f32",
+      "bytes": 157560063
+    },
+    {
+      "id": "omniparser-icon-caption-source",
+      "path": "artifacts/models/omniparser-icon-caption-source/model.safetensors",
+      "url": "https://huggingface.co/microsoft/OmniParser-v2.0/resolve/f55d0750e5b94db2125ef0b45b0fa4a85ddc59b4/icon_caption/model.safetensors",
+      "sha256": "01B934B0FE2D07B181E2D07752F16AE27C9D0EA88DDFFE13A9A003AA9680F233",
+      "bytes": 1083916964
+    },
+    {
+      "id": "florence2-fp32-graph-source",
+      "path": "artifacts/models/florence2-omniparser-fp32-source/vision_encoder.onnx",
+      "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/vision_encoder.onnx",
+      "sha256": "D67258CDFDEBFA21285DAD9E7BD4BD99725236D0AAEF9E474A1B24A6EC471351",
+      "bytes": 366549825
+    },
+    {
+      "id": "florence2-fp32-graph-source",
+      "path": "artifacts/models/florence2-omniparser-fp32-source/embed_tokens.onnx",
+      "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/embed_tokens.onnx",
+      "sha256": "90CAE3DEB6406938C676A35B5246DB02B478C9CC8CF93508361BE80C05BABF95",
+      "bytes": 157560044
+    },
+    {
+      "id": "florence2-fp32-graph-source",
+      "path": "artifacts/models/florence2-omniparser-fp32-source/encoder_model.onnx",
+      "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/encoder_model.onnx",
+      "sha256": "cb0bccc232c64290397f5e1235eb3e1fa6ccf8c5afed9216480ee4eed80737fc",
+      "bytes": 173380723
+    },
+    {
+      "id": "florence2-fp32-graph-source",
+      "path": "artifacts/models/florence2-omniparser-fp32-source/decoder_model.onnx",
+      "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/decoder_model.onnx",
+      "sha256": "16B40EA746EA09802A549BE74C2EEDC937C76025A1EA9BAA040617BA0605306D",
+      "bytes": 388077195
+    }
+  ]
+}

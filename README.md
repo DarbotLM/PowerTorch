@@ -64,6 +64,24 @@ pwsh -NoProfile -File .\scripts\Build-PowerTorch.ps1 -Configuration Release
 pwsh -NoProfile -File .\scripts\Test-PowerTorch.ps1 -Configuration Release
 ```
 
+## Native vision library
+
+`src\PowerTorch.Vision` provides native RapidOCR and segmented Florence ONNX
+inference for .NET 10/11, using PowerTorch-owned tensors and ONNX Runtime CPU.
+Clipper2 expands OCR text polygons; OpenCvSharp handles images and crops;
+Microsoft.ML.Tokenizers handles Florence text. No Python runtime is required.
+
+```powershell
+dotnet build .\src\PowerTorch.Vision\PowerTorch.Vision.csproj -c Release -f net11.0
+```
+
+The project is included in `PowerTorch.slnx`. Model weights remain external:
+`assets\models\model-manifest.json` pins their URLs, lengths, and SHA-256 hashes.
+The sibling WinLM checkout's `scripts\Install-NativeVisionModels.ps1 -OcrOnly`
+installs the three native OCR models without Python or caption-model conversion.
+Generic Florence ONNX weights are not a substitute for the tuned OmniParser
+checkpoint; full icon captioning requires its separately verified graph export.
+
 ## Use the binary PowerShell module
 
 ```powershell

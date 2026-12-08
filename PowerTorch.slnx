@@ -13,6 +13,7 @@
     <Project Path="src/PowerTorch.Optim/PowerTorch.Optim.csproj" />
     <Project Path="src/PowerTorch.PowerShell/PowerTorch.PowerShell.csproj" />
     <Project Path="src/PowerTorch.Serialization/PowerTorch.Serialization.csproj" />
+    <Project Path="src/PowerTorch.Vision/PowerTorch.Vision.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PowerTorch.Tests/PowerTorch.Tests.csproj" />
