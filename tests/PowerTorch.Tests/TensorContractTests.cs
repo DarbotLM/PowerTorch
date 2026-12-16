@@ -404,7 +404,9 @@ public sealed class TensorContractTests
         Directory.CreateDirectory(directory);
         try
         {
-            string firstShard = Path.Combine(directory, "model-00001.safetensors");
+            string shardDirectory = Path.Combine(directory, "shards");
+            Directory.CreateDirectory(shardDirectory);
+            string firstShard = Path.Combine(shardDirectory, "model-00001.safetensors");
             string secondShard = Path.Combine(directory, "model-00002.safetensors");
             await WriteSafetensorsAsync(
                 firstShard,
@@ -425,7 +427,7 @@ public sealed class TensorContractTests
                 {
                   "metadata": { "format": "pt" },
                   "weight_map": {
-                    "encoder.weight": "model-00001.safetensors",
+                    "encoder.weight": "shards/model-00001.safetensors",
                     "decoder.weight": "model-00002.safetensors"
                   }
                 }
@@ -443,6 +445,57 @@ public sealed class TensorContractTests
                     "decoder.weight",
                     maximumBytes: 2));
             Assert.Equal(2, checkpoint.ShardPaths.Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("linked.safetensors", false)]
+    [InlineData("linked/model.safetensors", true)]
+    [InlineData("linked/nested/model.safetensors", true)]
+    public async Task ShardedCheckpointRejectsLinkedShardPaths(
+        string shardName,
+        bool directoryLink)
+    {
+        string directory = Path.Combine(
+            AppContext.BaseDirectory,
+            $"powertorch-shard-links-{Guid.NewGuid():N}");
+        string root = Path.Combine(directory, "checkpoint");
+        string outside = Path.Combine(directory, "outside");
+        Directory.CreateDirectory(root);
+        string target = Path.Combine(
+            outside,
+            directoryLink ? Path.GetRelativePath("linked", shardName) : "model.safetensors");
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        try
+        {
+            await WriteSafetensorsAsync(target, "weight", "F32", [1], [0, 0, 128, 63]);
+            string link = Path.Combine(root, directoryLink ? "linked" : shardName);
+            if (directoryLink)
+            {
+                Directory.CreateSymbolicLink(link, outside);
+            }
+            else
+            {
+                File.CreateSymbolicLink(link, target);
+            }
+            string index = Path.Combine(root, "model.safetensors.index.json");
+            await File.WriteAllTextAsync(
+                index,
+                JsonSerializer.Serialize(new
+                {
+                    weight_map = new Dictionary<string, string> { ["weight"] = shardName },
+                }));
+
+            var error = Assert.Throws<PowerTorchException>(() =>
+            {
+                using var checkpoint = new ShardedSafetensorsCheckpoint(index);
+            });
+            Assert.Equal(PowerTorchErrorCategory.Serialization, error.Category);
+            Assert.Contains("reparse point", error.Message);
         }
         finally
         {
