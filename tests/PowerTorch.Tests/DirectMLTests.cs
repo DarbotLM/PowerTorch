@@ -6,15 +6,9 @@ namespace PowerTorch.Tests;
 
 public sealed class DirectMLTests
 {
-    [Fact]
+    [DirectMLFact]
     public void DirectMLNativeAbiAndDeviceHealthAreValid()
     {
-        if (!OperatingSystem.IsWindows() ||
-            Environment.GetEnvironmentVariable("POWERTORCH_SKIP_DIRECTML") == "1")
-        {
-            return;
-        }
-
         var abi = DirectMLBackend.GetAbi();
         Assert.Equal((ushort)1, abi.Major);
 
@@ -25,15 +19,9 @@ public sealed class DirectMLTests
         Assert.True(backend.GetCapabilities().IsAvailable);
     }
 
-    [Fact]
+    [DirectMLFact(ExternalAsset.FlorenceSafetensors)]
     public async Task DirectMLAddMatchesCpuOnARealFlorenceTensor()
     {
-        if (!OperatingSystem.IsWindows() ||
-            Environment.GetEnvironmentVariable("POWERTORCH_SKIP_DIRECTML") == "1")
-        {
-            return;
-        }
-
         using var checkpoint = new SafetensorsFile(RealAsset.FlorenceSafetensors());
         var source = checkpoint.Tensors.Values
             .First(tensor => tensor.DataType == DataType.Float32 && tensor.ByteLength <= 100_000);

@@ -503,7 +503,7 @@ public sealed class TensorContractTests
         }
     }
 
-    [Fact]
+    [ExternalAssetFact(ExternalAsset.FlorenceSafetensors)]
     public void RealSafetensorsCheckpointHasValidBoundedMetadata()
     {
         string path = RealAsset.FlorenceSafetensors();
@@ -523,7 +523,7 @@ public sealed class TensorContractTests
             });
     }
 
-    [Fact]
+    [ExternalAssetFact(ExternalAsset.FlorenceSafetensors)]
     public async Task CpuAddOperatesOnRealFlorenceTensorSlice()
     {
         string path = RealAsset.FlorenceSafetensors();
@@ -558,7 +558,7 @@ public sealed class TensorContractTests
                 [16, -1]));
     }
 
-    [Fact]
+    [ExternalAssetFact(ExternalAsset.FlorenceSafetensors)]
     public async Task AutogradAndAdamWUpdateARealFlorenceTensor()
     {
         string path = RealAsset.FlorenceSafetensors();
@@ -627,7 +627,32 @@ public sealed class TensorContractTests
 
 internal static class RealAsset
 {
+    public static string? GetMissingAssetReason(ExternalAsset asset) =>
+        asset switch
+        {
+            ExternalAsset.FlorenceSafetensors =>
+                TryFlorenceSafetensors(out _)
+                    ? null
+                    : "The approved Florence safetensors corpus is not installed.",
+            ExternalAsset.RapidOcrDetector =>
+                TryOcrDetectorOnnx(out _)
+                    ? null
+                    : "The approved RapidOCR ONNX detector is not installed.",
+            _ => throw new ArgumentOutOfRangeException(nameof(asset), asset, null),
+        };
+
     public static string FlorenceSafetensors()
+    {
+        if (TryFlorenceSafetensors(out string path))
+        {
+            return path;
+        }
+
+        throw new FileNotFoundException(
+            "The approved Florence safetensors corpus was not found beneath the toolbox tree.");
+    }
+
+    public static bool TryFlorenceSafetensors(out string path)
     {
         string? directory = AppContext.BaseDirectory;
         while (directory is not null)
@@ -656,17 +681,29 @@ internal static class RealAsset
             string? candidate = candidates.FirstOrDefault(File.Exists);
             if (candidate is not null)
             {
-                return candidate;
+                path = candidate;
+                return true;
             }
 
             directory = Directory.GetParent(directory)?.FullName;
         }
 
-        throw new FileNotFoundException(
-            "The approved Florence safetensors corpus was not found beneath the toolbox tree.");
+        path = string.Empty;
+        return false;
     }
 
     public static string OcrDetectorOnnx()
+    {
+        if (TryOcrDetectorOnnx(out string path))
+        {
+            return path;
+        }
+
+        throw new FileNotFoundException(
+            "The approved RapidOCR ONNX detector was not found in the Darbot environment.");
+    }
+
+    public static bool TryOcrDetectorOnnx(out string path)
     {
         string? directory = AppContext.BaseDirectory;
         while (directory is not null)
@@ -691,12 +728,64 @@ internal static class RealAsset
             string? candidate = candidates.FirstOrDefault(File.Exists);
             if (candidate is not null)
             {
-                return candidate;
+                path = candidate;
+                return true;
             }
             directory = Directory.GetParent(directory)?.FullName;
         }
 
-        throw new FileNotFoundException(
-            "The approved RapidOCR ONNX detector was not found in the Darbot environment.");
+        path = string.Empty;
+        return false;
+    }
+}
+
+public enum ExternalAsset
+{
+    FlorenceSafetensors,
+    RapidOcrDetector,
+}
+
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class ExternalAssetFactAttribute : FactAttribute
+{
+    public ExternalAssetFactAttribute(ExternalAsset asset)
+    {
+        string? reason = RealAsset.GetMissingAssetReason(asset);
+        if (reason is not null)
+        {
+            Skip = reason;
+        }
+    }
+}
+
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class DirectMLFactAttribute : FactAttribute
+{
+    public DirectMLFactAttribute()
+    {
+        SetSkipReason(null);
+    }
+
+    public DirectMLFactAttribute(ExternalAsset asset)
+    {
+        SetSkipReason(asset);
+    }
+
+    private void SetSkipReason(ExternalAsset? asset)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip = "DirectML is available only on Windows.";
+            return;
+        }
+        if (Environment.GetEnvironmentVariable("POWERTORCH_SKIP_DIRECTML") == "1")
+        {
+            Skip = "DirectML is disabled for this test run.";
+            return;
+        }
+        if (asset is not null)
+        {
+            Skip = RealAsset.GetMissingAssetReason(asset.Value);
+        }
     }
 }

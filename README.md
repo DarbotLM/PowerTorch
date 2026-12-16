@@ -72,6 +72,12 @@ pwsh -NoProfile -File .\scripts\Build-PowerTorch.ps1 -Configuration Release
 pwsh -NoProfile -File .\scripts\Test-PowerTorch.ps1 -Configuration Release
 ```
 
+From Windows, run `.\install.cmd` to build Release and install the PowerTorch
+module into the current user's PowerShell module path. The root launcher
+delegates to `scripts\Install-PowerTorch.ps1`; pass `-ManagedOnly` when DirectML
+native tooling is unavailable, or `-InstallRoot <path>` for another module
+repository.
+
 ## Native vision library
 
 `src\PowerTorch.Vision` provides native RapidOCR and segmented Florence ONNX
