@@ -10,6 +10,14 @@ the verified foundation, not full PyTorch parity.
 [Architecture](docs/architecture.md) ·
 [Security model](docs/security.md)
 
+## ONNX automation
+
+PowerTorch hosts PowerShell workflows for both DarbotLM ONNX projects.
+Use [FONNX](https://github.com/DarbotLM/fonnx) for native F# execution and
+device selection. Use [PONNX](https://github.com/DarbotLM/ponnx) for Python
+ONNX development and CPython wheels. Keep PowerShell orchestration here so
+the two runtimes can be tested and used independently.
+
 ## What works now
 
 - .NET 11 managed tensor/storage and shape/stride contracts.
