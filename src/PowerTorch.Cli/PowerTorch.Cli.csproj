@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PowerTorch.Serialization\PowerTorch.Serialization.csproj" />
+    <ProjectReference Include="..\PowerTorch.Vision\PowerTorch.Vision.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

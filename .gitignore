@@ -20,3 +20,5 @@ assets/models/**/*.safetensors
 assets/models/**/*.download
 assets/models/**/*.assembled
 assets/models/**/*.parts/
+tools/vendor/Pester/
+assets/models/florence31/vocab.json

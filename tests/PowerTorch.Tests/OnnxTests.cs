@@ -319,6 +319,10 @@ public sealed class OnnxTests
     [Fact]
     public void DirectMLOnnxModelLoadsRealOcrDetector()
     {
+        if (Environment.GetEnvironmentVariable("POWERTORCH_SKIP_DIRECTML") == "1")
+        {
+            return;
+        }
         using var model = OnnxModel.Open(RealAsset.OcrDetectorOnnx(), useDirectML: true);
         var metadata = model.Metadata;
 

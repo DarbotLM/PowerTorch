@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
@@ -157,6 +158,119 @@ public sealed class SafetensorsFile : IDisposable
             fileOffset = checked(fileOffset + count);
         }
         return bytes;
+    }
+
+    public async ValueTask CopyTensorToAsync(
+        string name,
+        Stream destination,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        SafeTensorDescriptor descriptor = GetTensor(name);
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(1024 * 1024);
+        try
+        {
+            long remaining = descriptor.ByteLength;
+            long fileOffset = checked(_dataStart + descriptor.StartOffset);
+            while (remaining > 0)
+            {
+                int requested = checked((int)Math.Min(buffer.Length, remaining));
+                int read = 0;
+                while (read < requested)
+                {
+                    int count = await RandomAccess.ReadAsync(
+                        _stream.SafeFileHandle,
+                        buffer.AsMemory(read, requested - read),
+                        fileOffset,
+                        cancellationToken);
+                    if (count == 0)
+                    {
+                        throw SerializationError(
+                            $"Tensor '{name}' ended after {read} of {requested} copied bytes.");
+                    }
+                    read += count;
+                    fileOffset = checked(fileOffset + count);
+                }
+                await destination.WriteAsync(
+                    buffer.AsMemory(0, read),
+                    cancellationToken);
+                remaining -= read;
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    public async ValueTask<bool> TensorBytesEqualAsync(
+        SafetensorsFile other,
+        string name,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        SafeTensorDescriptor left = GetTensor(name);
+        SafeTensorDescriptor right = other.GetTensor(name);
+        if (left.DataType != right.DataType ||
+            !left.Shape.SequenceEqual(right.Shape) ||
+            left.ByteLength != right.ByteLength)
+        {
+            return false;
+        }
+        byte[] leftBuffer = ArrayPool<byte>.Shared.Rent(1024 * 1024);
+        byte[] rightBuffer = ArrayPool<byte>.Shared.Rent(1024 * 1024);
+        try
+        {
+            long remaining = left.ByteLength;
+            long leftOffset = checked(_dataStart + left.StartOffset);
+            long rightOffset = checked(other._dataStart + right.StartOffset);
+            while (remaining > 0)
+            {
+                int requested = checked((int)Math.Min(leftBuffer.Length, remaining));
+                int leftRead = 0;
+                int rightRead = 0;
+                while (leftRead < requested)
+                {
+                    int count = await RandomAccess.ReadAsync(
+                        _stream.SafeFileHandle,
+                        leftBuffer.AsMemory(leftRead, requested - leftRead),
+                        leftOffset,
+                        cancellationToken);
+                    if (count == 0)
+                    {
+                        return false;
+                    }
+                    leftRead += count;
+                    leftOffset += count;
+                }
+                while (rightRead < requested)
+                {
+                    int count = await RandomAccess.ReadAsync(
+                        other._stream.SafeFileHandle,
+                        rightBuffer.AsMemory(rightRead, requested - rightRead),
+                        rightOffset,
+                        cancellationToken);
+                    if (count == 0)
+                    {
+                        return false;
+                    }
+                    rightRead += count;
+                    rightOffset += count;
+                }
+                if (!leftBuffer.AsSpan(0, requested)
+                    .SequenceEqual(rightBuffer.AsSpan(0, requested)))
+                {
+                    return false;
+                }
+                remaining -= requested;
+            }
+            return true;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(leftBuffer);
+            ArrayPool<byte>.Shared.Return(rightBuffer);
+        }
     }
 
     public async ValueTask<Tensor> LoadTensorAsync(

@@ -635,6 +635,210 @@ internal sealed record PowerTorchOnnxTransportTensor(
     long[] Shape,
     string DataBase64);
 
+[Cmdlet(VerbsLifecycle.Invoke, "PowerTorchOcr")]
+[OutputType(typeof(JsonElement))]
+public sealed class InvokePowerTorchOcrCommand : PSCmdlet
+{
+    [Parameter(Mandatory = true, Position = 0)]
+    [ValidateNotNullOrEmpty]
+    public string Path { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Detector { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Recognizer { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Classifier { get; set; } = string.Empty;
+
+    [Parameter]
+    [ValidateRange(1, 3600)]
+    public int TimeoutSeconds { get; set; } = 600;
+
+    protected override void ProcessRecord()
+    {
+        string resolvedPath = GetUnresolvedProviderPathFromPSPath(Path);
+        var arguments = new List<string> { "ocr-run", resolvedPath };
+        AddOption(arguments, "--detector", Detector);
+        AddOption(arguments, "--recognizer", Recognizer);
+        AddOption(arguments, "--classifier", Classifier);
+        WriteObject(
+            PowerTorchCli.RunJson(arguments, TimeoutSeconds),
+            enumerateCollection: false);
+    }
+
+    private static void AddOption(List<string> values, string option, string path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            values.Add(option);
+            values.Add(path);
+        }
+    }
+}
+
+[Cmdlet(VerbsLifecycle.Invoke, "PowerTorchFlorence")]
+[OutputType(typeof(JsonElement))]
+public sealed class InvokePowerTorchFlorenceCommand : PSCmdlet
+{
+    [Parameter(Mandatory = true, Position = 0)]
+    [ValidateNotNullOrEmpty]
+    public string ModelDirectory { get; set; } = string.Empty;
+
+    [Parameter(Mandatory = true, Position = 1)]
+    [ValidateNotNullOrEmpty]
+    public string Path { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Task { get; set; } = "caption";
+
+    [Parameter]
+    [ValidateRange(1, 1024)]
+    public int MaxNewTokens { get; set; } = 64;
+
+    [Parameter]
+    [ValidateRange(1, 3600)]
+    public int TimeoutSeconds { get; set; } = 600;
+
+    protected override void ProcessRecord()
+    {
+        string resolvedModel = GetUnresolvedProviderPathFromPSPath(ModelDirectory);
+        string resolvedPath = GetUnresolvedProviderPathFromPSPath(Path);
+        WriteObject(
+            PowerTorchCli.RunJson(
+                [
+                    "florence-run",
+                    resolvedModel,
+                    resolvedPath,
+                    "--task",
+                    Task,
+                    "--max-new-tokens",
+                    MaxNewTokens.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ],
+                TimeoutSeconds),
+            enumerateCollection: false);
+    }
+}
+
+[Cmdlet(VerbsData.Convert, "PowerTorchFlorenceCheckpoint")]
+[OutputType(typeof(Florence31ConversionResult))]
+public sealed class ConvertPowerTorchFlorenceCheckpointCommand : PSCmdlet
+{
+    [Parameter(Mandatory = true, Position = 0)]
+    [ValidateNotNullOrEmpty]
+    public string Path { get; set; } = string.Empty;
+
+    [Parameter(Mandatory = true, Position = 1)]
+    [ValidateNotNullOrEmpty]
+    public string Provenance { get; set; } = string.Empty;
+
+    [Parameter(Mandatory = true, Position = 2)]
+    [ValidateNotNullOrEmpty]
+    public string OutputPath { get; set; } = string.Empty;
+
+    protected override void ProcessRecord()
+    {
+        string source = GetUnresolvedProviderPathFromPSPath(Path);
+        string provenance = GetUnresolvedProviderPathFromPSPath(Provenance);
+        string output = GetUnresolvedProviderPathFromPSPath(OutputPath);
+        try
+        {
+            WriteObject(
+                Florence31CheckpointConverter.ConvertAsync(
+                    source,
+                    provenance,
+                    output)
+                    .AsTask()
+                    .GetAwaiter()
+                    .GetResult());
+        }
+        catch (Exception exception)
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                exception,
+                "PowerTorch.FlorenceConversionFailed",
+                ErrorCategory.InvalidData,
+                source));
+        }
+    }
+}
+
+internal static class PowerTorchCli
+{
+    internal static object RunJson(
+        IReadOnlyList<string> arguments,
+        int timeoutSeconds)
+    {
+        string? cliPath = GetPowerTorchOnnxCommand.ResolvePowerTorchCli();
+        if (cliPath is null)
+        {
+            throw new FileNotFoundException(
+                "PowerTorch.Cli.exe was not found in the module package.");
+        }
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = cliPath,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (string argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+        using var process = Process.Start(startInfo) ??
+            throw new InvalidOperationException("PowerTorch.Cli process did not start.");
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(checked(timeoutSeconds * 1000)))
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+            throw new TimeoutException(
+                $"PowerTorch.Cli did not finish within {timeoutSeconds} seconds.");
+        }
+        string output = stdout.GetAwaiter().GetResult();
+        string error = stderr.GetAwaiter().GetResult();
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException(
+                $"PowerTorch.Cli exited {process.ExitCode}: {error.Trim()}");
+        }
+        using JsonDocument document = JsonDocument.Parse(output);
+        return ConvertElement(document.RootElement) ?? new PSObject();
+    }
+
+    private static object? ConvertElement(JsonElement element) =>
+        element.ValueKind switch
+        {
+            JsonValueKind.Object => ToObject(element),
+            JsonValueKind.Array => element.EnumerateArray()
+                .Select(ConvertElement)
+                .ToArray(),
+            JsonValueKind.String => element.GetString(),
+            JsonValueKind.Number when element.TryGetInt64(out long integer) => integer,
+            JsonValueKind.Number => element.GetDouble(),
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Null => null,
+            _ => element.GetRawText(),
+        };
+
+    private static PSObject ToObject(JsonElement element)
+    {
+        var result = new PSObject();
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            result.Properties.Add(new PSNoteProperty(
+                property.Name,
+                ConvertElement(property.Value)));
+        }
+        return result;
+    }
+}
+
 [Cmdlet(VerbsLifecycle.Invoke, "PowerTorchOperation")]
 [OutputType(typeof(Tensor))]
 public sealed class InvokePowerTorchOperationCommand : PSCmdlet

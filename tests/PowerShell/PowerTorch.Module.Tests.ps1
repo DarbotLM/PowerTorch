@@ -4,6 +4,18 @@ BeforeAll {
     $projectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     $modulePath = Join-Path $projectRoot 'artifacts\module\PowerTorch.psd1'
     Import-Module $modulePath -Force
+    $florenceCandidates = @(
+        $env:POWERTORCH_FLORENCE_CHECKPOINT
+        (Join-Path $projectRoot 'artifacts\models\florence31-icon-caption\model.safetensors')
+        (Join-Path (Split-Path -Parent $projectRoot) 'omniparser3\weights\florence31_icon_caption\model.safetensors')
+        (Join-Path (Split-Path -Parent $projectRoot) 'OmniParser\weights\florence31_icon_caption\model.safetensors')
+    )
+    $florenceCheckpoint = $florenceCandidates |
+        Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } |
+        Select-Object -First 1
+    $rapidOcrModel = Join-Path $projectRoot `
+        'assets\models\rapidocr\PP-OCRv6_det_small.onnx'
+    $skipDirectMl = $env:POWERTORCH_SKIP_DIRECTML -eq '1'
 }
 
 Describe 'PowerTorch binary module' {
@@ -17,10 +29,26 @@ Describe 'PowerTorch binary module' {
         (Get-Command Invoke-PowerTorchOnnx).CommandType | Should -Be 'Cmdlet'
     }
 
-    It 'reports CPU and DirectML health' {
-        $health = Test-PowerTorch -DirectML
+    It 'exports native OCR and Florence generation commands' {
+        (Get-Command Invoke-PowerTorchOcr).CommandType | Should -Be 'Cmdlet'
+        (Get-Command Invoke-PowerTorchFlorence).CommandType | Should -Be 'Cmdlet'
+        (Get-Command Convert-PowerTorchFlorenceCheckpoint).CommandType |
+            Should -Be 'Cmdlet'
+    }
+
+    It 'reports CPU health' {
+        $health = Test-PowerTorch
         $health.Healthy | Should -BeTrue
         $health.Cpu.Backend | Should -Be 'PowerTorch.Cpu'
+    }
+
+    It 'reports DirectML health when native execution is enabled' {
+        if ($skipDirectMl) {
+            Set-ItResult -Skipped -Because 'DirectML is disabled for this CPU-only test run.'
+            return
+        }
+        $health = Test-PowerTorch -DirectML
+        $health.Healthy | Should -BeTrue
         $health.DirectML.Driver | Should -Not -BeNullOrEmpty
     }
 
@@ -110,17 +138,21 @@ Describe 'PowerTorch binary module' {
     }
 
     It 'parses the real Florence safetensors checkpoint' {
-        $checkpointPath = Join-Path (Split-Path -Parent $projectRoot) `
-            'OmniParser\weights\florence31_icon_caption\model.safetensors'
-        $checkpoint = Get-PowerTorchCheckpoint -Path $checkpointPath
+        if (-not $florenceCheckpoint) {
+            Set-ItResult -Skipped -Because 'The external Florence 3.1 checkpoint is not installed.'
+            return
+        }
+        $checkpoint = Get-PowerTorchCheckpoint -Path $florenceCheckpoint
         $checkpoint.TensorCount | Should -BeGreaterThan 600
         $checkpoint.DataBytes | Should -BeGreaterThan 880MB
     }
 
     It 'executes CPU operations on a real checkpoint tensor' {
-        $checkpointPath = Join-Path (Split-Path -Parent $projectRoot) `
-            'OmniParser\weights\florence31_icon_caption\model.safetensors'
-        $tensor = Read-PowerTorchCheckpointTensor -Path $checkpointPath -MaximumBytes 100000
+        if (-not $florenceCheckpoint) {
+            Set-ItResult -Skipped -Because 'The external Florence 3.1 checkpoint is not installed.'
+            return
+        }
+        $tensor = Read-PowerTorchCheckpointTensor -Path $florenceCheckpoint -MaximumBytes 100000
         $result = Invoke-PowerTorchOperation -Operation Add -Left $tensor -Right $tensor
         $info = Get-PowerTorchTensor -Tensor $result
         $info.DataType | Should -Be 'Float32'
@@ -130,9 +162,15 @@ Describe 'PowerTorch binary module' {
     }
 
     It 'executes native DirectML add on a real checkpoint tensor' {
-        $checkpointPath = Join-Path (Split-Path -Parent $projectRoot) `
-            'OmniParser\weights\florence31_icon_caption\model.safetensors'
-        $tensor = Read-PowerTorchCheckpointTensor -Path $checkpointPath -MaximumBytes 100000
+        if ($skipDirectMl) {
+            Set-ItResult -Skipped -Because 'DirectML is disabled for this CPU-only test run.'
+            return
+        }
+        if (-not $florenceCheckpoint) {
+            Set-ItResult -Skipped -Because 'The external Florence 3.1 checkpoint is not installed.'
+            return
+        }
+        $tensor = Read-PowerTorchCheckpointTensor -Path $florenceCheckpoint -MaximumBytes 100000
         $result = Invoke-PowerTorchOperation `
             -Operation Add -Left $tensor -Right $tensor -Backend DirectML
         (Get-PowerTorchTensor -Tensor $result).ElementCount |
@@ -141,20 +179,20 @@ Describe 'PowerTorch binary module' {
         $result.Dispose()
     }
 
-    It 'opens a real OCR ONNX model on DirectML' {
-        $onnxPath = Join-Path (Split-Path -Parent (Split-Path -Parent $projectRoot)) `
-            'darbot-env\Lib\site-packages\rapidocr\models\PP-OCRv6_det_small.onnx'
-        $model = Get-PowerTorchOnnx -Path $onnxPath
-        $model.DirectMLRequested | Should -BeTrue
-        $model.RequestedProvider | Should -Be 'DmlExecutionProvider'
+    It 'opens the bundled RapidOCR ONNX model on CPU' {
+        $model = Get-PowerTorchOnnx -Path $rapidOcrModel -Cpu
+        $model.DirectMLRequested | Should -BeFalse
+        $model.RequestedProvider | Should -Be 'CPUExecutionProvider'
         $model.Inputs.Count | Should -BeGreaterThan 0
         $model.Outputs.Count | Should -BeGreaterThan 0
     }
 
     It 'performs backward and one AdamW step on a real tensor' {
-        $checkpointPath = Join-Path (Split-Path -Parent $projectRoot) `
-            'OmniParser\weights\florence31_icon_caption\model.safetensors'
-        $tensor = Read-PowerTorchCheckpointTensor -Path $checkpointPath -MaximumBytes 100000
+        if (-not $florenceCheckpoint) {
+            Set-ItResult -Skipped -Because 'The external Florence 3.1 checkpoint is not installed.'
+            return
+        }
+        $tensor = Read-PowerTorchCheckpointTensor -Path $florenceCheckpoint -MaximumBytes 100000
         $parameter = New-PowerTorchVariable -Tensor $tensor -RequiresGradient
         $sigmoid = Invoke-PowerTorchVariableOperation -Operation Sigmoid -Left $parameter
         $loss = Invoke-PowerTorchVariableOperation -Operation Sum -Left $sigmoid

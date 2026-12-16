@@ -579,13 +579,29 @@ internal static class RealAsset
         string? directory = AppContext.BaseDirectory;
         while (directory is not null)
         {
-            string candidate = Path.Combine(
-                directory,
-                "OmniParser",
-                "weights",
-                "florence31_icon_caption",
-                "model.safetensors");
-            if (File.Exists(candidate))
+            string[] candidates =
+            [
+                Path.Combine(
+                    directory,
+                    "artifacts",
+                    "models",
+                    "florence31-icon-caption",
+                    "model.safetensors"),
+                Path.Combine(
+                    directory,
+                    "omniparser3",
+                    "weights",
+                    "florence31_icon_caption",
+                    "model.safetensors"),
+                Path.Combine(
+                    directory,
+                    "OmniParser",
+                    "weights",
+                    "florence31_icon_caption",
+                    "model.safetensors"),
+            ];
+            string? candidate = candidates.FirstOrDefault(File.Exists);
+            if (candidate is not null)
             {
                 return candidate;
             }
@@ -602,15 +618,25 @@ internal static class RealAsset
         string? directory = AppContext.BaseDirectory;
         while (directory is not null)
         {
-            string candidate = Path.Combine(
-                directory,
-                "darbot-env",
-                "Lib",
-                "site-packages",
-                "rapidocr",
-                "models",
-                "PP-OCRv6_det_small.onnx");
-            if (File.Exists(candidate))
+            string[] candidates =
+            [
+                Path.Combine(
+                    directory,
+                    "assets",
+                    "models",
+                    "rapidocr",
+                    "PP-OCRv6_det_small.onnx"),
+                Path.Combine(
+                    directory,
+                    "darbot-env",
+                    "Lib",
+                    "site-packages",
+                    "rapidocr",
+                    "models",
+                    "PP-OCRv6_det_small.onnx"),
+            ];
+            string? candidate = candidates.FirstOrDefault(File.Exists);
+            if (candidate is not null)
             {
                 return candidate;
             }

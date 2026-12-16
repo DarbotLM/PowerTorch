@@ -9,7 +9,8 @@ public sealed class DirectMLTests
     [Fact]
     public void DirectMLNativeAbiAndDeviceHealthAreValid()
     {
-        if (!OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindows() ||
+            Environment.GetEnvironmentVariable("POWERTORCH_SKIP_DIRECTML") == "1")
         {
             return;
         }
@@ -27,7 +28,8 @@ public sealed class DirectMLTests
     [Fact]
     public async Task DirectMLAddMatchesCpuOnARealFlorenceTensor()
     {
-        if (!OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindows() ||
+            Environment.GetEnvironmentVariable("POWERTORCH_SKIP_DIRECTML") == "1")
         {
             return;
         }

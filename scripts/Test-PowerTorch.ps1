@@ -10,6 +10,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $projectRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
+$env:POWERTORCH_SKIP_DIRECTML = if ($SkipDirectML) { '1' } else { '0' }
 & dotnet test (Join-Path $projectRoot 'PowerTorch.slnx') `
     --configuration $Configuration --no-restore
 if ($LASTEXITCODE -ne 0) {
@@ -36,10 +37,17 @@ $health = if ($SkipDirectML) {
 if (-not $health.Healthy) {
     throw "PowerTorch health failed: $($health.Diagnostic)"
 }
-$checkpoint = Get-PowerTorchCheckpoint `
-    -Path (Join-Path (Split-Path -Parent $projectRoot) 'OmniParser\weights\florence31_icon_caption\model.safetensors')
-if ($checkpoint.TensorCount -lt 600) {
-    throw "Florence checkpoint tensor count is unexpectedly low: $($checkpoint.TensorCount)"
+$checkpointPath = @(
+    (Join-Path $projectRoot 'artifacts\models\florence31-icon-caption\model.safetensors')
+    (Join-Path (Split-Path -Parent $projectRoot) 'omniparser3\weights\florence31_icon_caption\model.safetensors')
+    (Join-Path (Split-Path -Parent $projectRoot) 'OmniParser\weights\florence31_icon_caption\model.safetensors')
+) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+$checkpoint = if ($checkpointPath) {
+    $model = Get-PowerTorchCheckpoint -Path $checkpointPath
+    if ($model.TensorCount -lt 600) {
+        throw "Florence checkpoint tensor count is unexpectedly low: $($model.TensorCount)"
+    }
+    $model
 }
 
 $pester = Get-Module -ListAvailable -Name Pester |
@@ -49,8 +57,8 @@ $pester = Get-Module -ListAvailable -Name Pester |
 if ($pester) {
     Import-Module $pester.Path -Force
 } else {
-    $vendored = Join-Path (Split-Path -Parent (Split-Path -Parent $projectRoot)) `
-        'installers\modules\Pester\5.7.1\Pester.psd1'
+    $vendored = Join-Path $projectRoot `
+        'tools\vendor\Pester\5.7.1\Pester.psd1'
     if (-not (Test-Path -LiteralPath $vendored -PathType Leaf)) {
         throw "Pester 5 was not found. Run the .NET tests or provide $vendored."
     }
@@ -58,6 +66,7 @@ if ($pester) {
 }
 $pesterResult = Invoke-Pester `
     -Path (Join-Path $projectRoot 'tests\PowerShell') -PassThru
+Remove-Item Env:POWERTORCH_SKIP_DIRECTML -ErrorAction SilentlyContinue
 if ($pesterResult.FailedCount -gt 0 -or $pesterResult.TotalCount -eq 0) {
     throw "PowerTorch Pester tests failed: $($pesterResult.FailedCount)."
 }
@@ -67,7 +76,7 @@ if ($pesterResult.FailedCount -gt 0 -or $pesterResult.TotalCount -eq 0) {
     Healthy = $health.Healthy
     Cpu = $health.Cpu.Backend
     DirectML = $health.DirectML?.Driver
-    TensorCount = $checkpoint.TensorCount
-    CheckpointBytes = $checkpoint.DataBytes
+    TensorCount = ${checkpoint}?.TensorCount
+    CheckpointBytes = ${checkpoint}?.DataBytes
     PesterPassed = $pesterResult.PassedCount
 }

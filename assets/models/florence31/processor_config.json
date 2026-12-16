@@ -1,0 +1,12 @@
+{
+  "processor_class": "Florence2Processor",
+  "post_processor_config": {
+    "pure_text": {},
+    "ocr": {},
+    "description_with_bboxes": {},
+    "phrase_grounding": {},
+    "polygons": {},
+    "description_with_bboxes_or_polygons": {},
+    "bboxes": {}
+  }
+}

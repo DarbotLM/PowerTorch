@@ -2,6 +2,20 @@
   "schema": "powertorch/models/v1",
   "assets": [
     {
+      "id": "llama-cpp-win-cpu-x64",
+      "path": "artifacts/runtime/llama-b12894-bin-win-cpu-x64.zip",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12894/llama-b12894-bin-win-cpu-x64.zip",
+      "sha256": "98CE6D0A8B081AFD9FC5B89F2AF9EAD030FC4EA9D54957EDDD778E573C7AE52F",
+      "bytes": 25430926
+    },
+    {
+      "id": "gemma4-e2b-q4",
+      "path": "artifacts/models/gemma4-e2b-q4/gemma-4-E2B_q4_0-it.gguf",
+      "url": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf",
+      "sha256": "FA401B55B07EE70A54C6DAE3903C783A6E65064312529EA57175CB5F8DEC6634",
+      "bytes": 3349516256
+    },
+    {
       "id": "rapidocr-ppocrv6",
       "path": "assets/models/rapidocr/PP-OCRv6_det_small.onnx",
       "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/det/PP-OCRv6_det_small.onnx",
