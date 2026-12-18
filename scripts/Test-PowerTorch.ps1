@@ -4,13 +4,17 @@
 param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Debug',
-    [switch]$SkipDirectML
+    [switch]$SkipDirectML,
+    [string]$CheckpointPath,
+    [string]$OcrDetectorPath
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $projectRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
 $env:POWERTORCH_SKIP_DIRECTML = if ($SkipDirectML) { '1' } else { '0' }
+if ($CheckpointPath) { $env:POWERTORCH_FLORENCE_CHECKPOINT = (Resolve-Path -LiteralPath $CheckpointPath).Path }
+if ($OcrDetectorPath) { $env:POWERTORCH_OCR_DETECTOR = (Resolve-Path -LiteralPath $OcrDetectorPath).Path }
 & dotnet test (Join-Path $projectRoot 'PowerTorch.slnx') `
     --configuration $Configuration --no-restore
 if ($LASTEXITCODE -ne 0) {
@@ -38,6 +42,8 @@ if (-not $health.Healthy) {
     throw "PowerTorch health failed: $($health.Diagnostic)"
 }
 $checkpointPath = @(
+    $CheckpointPath
+    $env:POWERTORCH_FLORENCE_CHECKPOINT
     (Join-Path $projectRoot 'artifacts\models\florence31-icon-caption\model.safetensors')
     (Join-Path (Split-Path -Parent $projectRoot) 'omniparser3\weights\florence31_icon_caption\model.safetensors')
     (Join-Path (Split-Path -Parent $projectRoot) 'OmniParser\weights\florence31_icon_caption\model.safetensors')

@@ -13,8 +13,12 @@ BeforeAll {
     $florenceCheckpoint = $florenceCandidates |
         Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } |
         Select-Object -First 1
+    if ($env:POWERTORCH_OCR_DETECTOR) {
+        $rapidOcrModel = $env:POWERTORCH_OCR_DETECTOR
+    } else {
     $rapidOcrModel = Join-Path $projectRoot `
         'assets\models\rapidocr\PP-OCRv6_det_small.onnx'
+    }
     $skipDirectMl = $env:POWERTORCH_SKIP_DIRECTML -eq '1'
 }
 

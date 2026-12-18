@@ -654,6 +654,16 @@ internal static class RealAsset
 
     public static bool TryFlorenceSafetensors(out string path)
     {
+        string? configuredPath = Environment.GetEnvironmentVariable("POWERTORCH_FLORENCE_CHECKPOINT");
+        if (!string.IsNullOrEmpty(configuredPath))
+        {
+            if (!File.Exists(configuredPath))
+            {
+                throw new FileNotFoundException("Configured Florence checkpoint was not found.", configuredPath);
+            }
+            path = configuredPath;
+            return true;
+        }
         string? directory = AppContext.BaseDirectory;
         while (directory is not null)
         {
@@ -705,6 +715,16 @@ internal static class RealAsset
 
     public static bool TryOcrDetectorOnnx(out string path)
     {
+        string? configuredPath = Environment.GetEnvironmentVariable("POWERTORCH_OCR_DETECTOR");
+        if (!string.IsNullOrEmpty(configuredPath))
+        {
+            if (!File.Exists(configuredPath))
+            {
+                throw new FileNotFoundException("Configured OCR detector was not found.", configuredPath);
+            }
+            path = configuredPath;
+            return true;
+        }
         string? directory = AppContext.BaseDirectory;
         while (directory is not null)
         {
